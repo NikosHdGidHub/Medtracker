@@ -7,6 +7,7 @@ import type { Tracker } from '../services/tracker'
 import { Icon } from '../components/Icon'
 import { Dialog, Failure, Field, Header } from '../components/common'
 import { useAction } from '../components/useAction'
+import { PwaSettings } from '../components/PwaSettings'
 
 export function SettingsPage({ settings, user, tracker, editable, logout }: {
   settings: Settings; user: User; tracker: Tracker; editable: boolean; logout: () => Promise<void>
@@ -57,6 +58,7 @@ export function SettingsPage({ settings, user, tracker, editable, logout }: {
       {message && <p role="status">{message}</p>}
       {action.error && <Failure>{action.error}</Failure>}
     </form>
+    <PwaSettings />
     <section className="panel stack">
       <h2>Профиль и данные</h2>
       <p>{user.displayName || 'Пользователь'} · {user.email}</p>
