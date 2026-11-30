@@ -511,3 +511,67 @@ p, .panel, .dialog, .sidebar-foot { overflow-wrap: anywhere; }
   .dose-actions:has(.dose-confirm) .secondary { flex: 0 0 auto; min-width: 64px; }
   .wizard-actions .btn[type="submit"] { flex: 1; min-height: 48px; }
 }
+
+
+/* Today: gentle attention cues using the existing brand and status palette. */
+.today-attention .section-label { margin-top: 0; }
+.today-clear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #c5dece;
+  border-radius: 16px;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+}
+.today-clear p { margin-top: 3px; }
+
+.dose.dose-attention {
+  --attention-bg: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+  --attention-peak: var(--brand-soft);
+  --attention-glow: color-mix(in srgb, var(--brand) 13%, transparent);
+  --attention-button: var(--brand);
+  --attention-button-peak: #20725b;
+  border-color: #b7d8c5;
+  border-inline-start-color: #39946e;
+  background: var(--attention-bg);
+}
+.dose.dose-attention.overdue {
+  --attention-bg: color-mix(in srgb, var(--red-soft) 55%, var(--surface));
+  --attention-peak: var(--red-soft);
+  --attention-glow: color-mix(in srgb, var(--red) 12%, transparent);
+  --attention-button: var(--red);
+  --attention-button-peak: var(--red-solid);
+  border-color: #e6b8c1;
+  border-inline-start-color: #bc5867;
+}
+.dose-attention .dose-name { font-size: 1.1rem; }
+.dose-attention .dose-confirm {
+  min-height: 54px;
+  min-width: 128px;
+  padding-inline: 20px;
+  font-size: 1rem;
+  background: var(--attention-button);
+}
+.dose-attention.overdue .dose-confirm:hover:not(:disabled) { background: var(--red); }
+
+@media (max-width: 760px) {
+  .dose-attention .dose-actions { grid-column: 1 / -1; }
+  .dose-attention .dose-actions .dose-confirm { flex: 1 1 128px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dose.dose-attention { animation: dose-attention-pulse 3s ease-in-out infinite; }
+  .dose-attention .dose-confirm:not(:disabled):not(:hover):not(:focus-visible) {
+    animation: dose-button-pulse 3s ease-in-out infinite;
+  }
+}
+@keyframes dose-attention-pulse {
+  0%, 100% { background-color: var(--attention-bg); box-shadow: var(--shadow); }
+  50% { background-color: var(--attention-peak); box-shadow: var(--shadow), inset 0 0 20px var(--attention-glow); }
+}
+@keyframes dose-button-pulse {
+  0%, 100% { background-color: var(--attention-button); }
+  50% { background-color: var(--attention-button-peak); }
+}

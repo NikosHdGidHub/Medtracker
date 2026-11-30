@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Timestamp } from 'firebase/firestore'
 import type { Dose, DoseStatus } from '../domain/models'
 import { isOneOff, quantityLabel, toUnits } from '../domain/models'
@@ -16,45 +17,77 @@ const labels: Record<DoseStatus, string> = {
   on_time: 'В срок', late: 'Позже дедлайна', time_unknown: 'Время неизвестно',
 }
 
-export function DoseList({ doses, now, tracker, historical = false, editable, canRead, empty }: {
+export function DoseList({ doses, now, tracker, historical = false, editable, canRead, empty, todaySummary }: {
   doses: Dose[]; now: number; tracker: Tracker; historical?: boolean; editable: boolean; canRead: boolean; empty: string
+  todaySummary?: ReactNode
 }) {
   const [selection, setSelection] = useState<string>()
   const selected = doses.find(dose => dose.id === selection)
   const action = useAction(editable)
+  const todayLayout = todaySummary !== undefined
+  const requiresAttention = (dose: Dose) => {
+    const status = displayStatus(dose, now)
+    return status === 'waiting' || status === 'overdue'
+  }
+  const attention = todayLayout ? doses.filter(requiresAttention) : []
+  const remaining = todayLayout ? doses.filter(dose => !requiresAttention(dose)) : doses
+  const next = remaining.find(dose => displayStatus(dose, now) === 'future')
+
+  function renderDose(dose: Dose) {
+    const display = displayStatus(dose, now)
+    const highlighted = todayLayout && requiresAttention(dose)
+    const nextDay = localInput(dose.scheduledAt, dose.zone).slice(0, 10)
+    const deadlineDate = localInput(dose.deadlineAt, dose.zone).slice(0, 10)
+    const kind = display === 'overdue' ? 'overdue' : dose.status === 'taken' ? 'taken' : dose.status === 'canceled' ? 'canceled' : ''
+    return <article className={`dose ${kind}${highlighted ? ` dose-attention ${display === 'waiting' ? 'due' : ''}` : ''}`} data-active={display === 'waiting' || display === 'overdue' ? 'open' : display} key={dose.id}>
+      <div className="time-col">{timestampLabel(dose.scheduledAt, dose.zone)}{nextDay !== dose.logicalDate &&
+        <em>{dateLabel(nextDay, { day: 'numeric', month: 'short' })}<br />след. день</em>}</div>
+      <div className="dose-main">
+        <div className="dose-name">{dose.name}{dose.label && <span className="small muted"> · {dose.label}</span>}</div>
+        <div className="dose-sub">{quantityLabel(dose.quantity)} {dose.unit} · дедлайн {timestampLabel(dose.deadlineAt, dose.zone)}
+          {deadlineDate !== nextDay && ` · ${dateLabel(deadlineDate, { day: 'numeric', month: 'short' })}`}</div>
+        <div className="dose-status">
+          <span className={`chip ${kind === 'overdue' ? 'danger' : dose.status === 'skipped' ? 'warn' : kind === 'taken' || highlighted ? '' : 'neutral'}`}>
+            {highlighted && display === 'waiting' ? 'Пора принять' : labels[dose.status === 'taken' ? 'taken' : display]}
+          </span>
+          {dose.status === 'taken' && <span className="small">
+            {labels[display]}{dose.record?.actualAt && ` · ${timestampLabel(dose.record.actualAt, dose.zone, true)}`}
+          </span>}
+        </div>
+      </div>
+      <div className="dose-actions">
+        {!historical && dose.status === 'pending' && (!todayLayout || highlighted) && <button className="btn dose-confirm" disabled={action.busy || !editable}
+          onClick={() => void action.run(() => tracker.saveDose(dose, { status: 'taken', actualAt: Timestamp.now(), actualQuantity: dose.quantity }, true))}>✓ Принял</button>}
+        <button className="btn secondary smallbtn" onClick={() => setSelection(dose.id)} aria-label={`Карточка приёма «${dose.name}»`}>
+          {dose.status === 'canceled' || !editable ? 'Подробнее' : todayLayout || (!historical && dose.status === 'pending') ? 'Ещё' : 'Изменить'}
+        </button>
+      </div>
+    </article>
+  }
+
   return <>
     {action.error && <Failure>{action.error}</Failure>}
-    {!doses.length && <Empty>{empty}</Empty>}
-    <div className="list">{doses.map(dose => {
-      const display = displayStatus(dose, now)
-      const nextDay = localInput(dose.scheduledAt, dose.zone).slice(0, 10)
-      const deadlineDate = localInput(dose.deadlineAt, dose.zone).slice(0, 10)
-      const kind = display === 'overdue' ? 'overdue' : dose.status === 'taken' ? 'taken' : dose.status === 'canceled' ? 'canceled' : ''
-      return <article className={`dose ${kind}`} data-active={display === 'waiting' || display === 'overdue' ? 'open' : display} key={dose.id}>
-        <div className="time-col">{timestampLabel(dose.scheduledAt, dose.zone)}{nextDay !== dose.logicalDate &&
-          <em>{dateLabel(nextDay, { day: 'numeric', month: 'short' })}<br />след. день</em>}</div>
-        <div className="dose-main">
-          <div className="dose-name">{dose.name}{dose.label && <span className="small muted"> · {dose.label}</span>}</div>
-          <div className="dose-sub">{quantityLabel(dose.quantity)} {dose.unit} · дедлайн {timestampLabel(dose.deadlineAt, dose.zone)}
-            {deadlineDate !== nextDay && ` · ${dateLabel(deadlineDate, { day: 'numeric', month: 'short' })}`}</div>
-          <div className="dose-status">
-            <span className={`chip ${kind === 'overdue' ? 'danger' : dose.status === 'skipped' ? 'warn' : kind === 'taken' ? '' : 'neutral'}`}>
-              {labels[dose.status === 'taken' ? 'taken' : display]}
-            </span>
-            {dose.status === 'taken' && <span className="small">
-              {labels[display]}{dose.record?.actualAt && ` · ${timestampLabel(dose.record.actualAt, dose.zone, true)}`}
-            </span>}
-          </div>
-        </div>
-        <div className="dose-actions">
-          {!historical && dose.status === 'pending' && <button className="btn dose-confirm" disabled={action.busy || !editable}
-            onClick={() => void action.run(() => tracker.saveDose(dose, { status: 'taken', actualAt: Timestamp.now(), actualQuantity: dose.quantity }, true))}>✓ Принял</button>}
-          <button className="btn secondary smallbtn" onClick={() => setSelection(dose.id)} aria-label={`Карточка приёма «${dose.name}»`}>
-            {dose.status === 'canceled' || !editable ? 'Подробнее' : !historical && dose.status === 'pending' ? 'Ещё' : 'Изменить'}
-          </button>
-        </div>
-      </article>
-    })}</div>
+    {todayLayout && <>
+      <section className="today-attention" aria-labelledby="today-attention-heading">
+        <h2 className="section-label" id="today-attention-heading">Принять сейчас</h2>
+        {attention.length ? <div className="list">{attention.map(renderDose)}</div> :
+          <div className="today-clear" role="status">
+            <Icon name="empty" />
+            <div>
+              <strong>Нет приёмов, требующих внимания.</strong>
+              {next && <p className="small muted">Следующий приём · {timestampLabel(next.scheduledAt, next.zone)}
+                {localInput(next.scheduledAt, next.zone).slice(0, 10) !== next.logicalDate &&
+                  ` · ${dateLabel(localInput(next.scheduledAt, next.zone).slice(0, 10), { day: 'numeric', month: 'short' })}`}
+              </p>}
+            </div>
+          </div>}
+      </section>
+      <h2 className="section-label">Статистика за сегодня</h2>
+      {todaySummary}
+      <h2 className="section-label">Остальные приёмы · по времени</h2>
+    </>}
+    {!remaining.length && <Empty>{doses.length ? 'Остальных приёмов нет.' : empty}</Empty>}
+    <div className="list">{remaining.map(renderDose)}</div>
     {selected && <DoseDetails key={selected.id} dose={selected} tracker={tracker} now={now}
       editable={editable && selected.status !== 'canceled'}
       canMark={canRead || selected.scheduledAt.toMillis() <= now}

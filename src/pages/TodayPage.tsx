@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Dose, Settings } from '../domain/models'
 import { summarize } from '../domain/planning'
 import { dateLabel } from '../domain/time'
@@ -28,18 +28,26 @@ export function TodayPage({
   const [adding, setAdding] = useState(false)
   const active = doses.filter((dose) => dose.status !== 'canceled')
   const total = summarize(active, now)
-  const chronology = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(false)
-  useEffect(() => {
-    if (!ready || scrolled.current) return
-    scrolled.current = true
-    const list = chronology.current
-    const item =
-      list?.querySelector('[data-active="open"]') ?? list?.querySelector('[data-active="future"]')
-    if (item && item.getBoundingClientRect().bottom > window.innerHeight) {
-      item.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-    }
-  }, [ready])
+  const summary = (
+    <div className="metrics" aria-label="Статистика за сегодня">
+      <div className="metric green">
+        <strong>{total.taken}/{total.planned}</strong>
+        <span>Подтверждено</span>
+      </div>
+      <div className="metric red">
+        <strong>{total.overdue}</strong>
+        <span>Просрочено</span>
+      </div>
+      <div className="metric amber">
+        <strong>{total.waiting}</strong>
+        <span>Ожидает</span>
+      </div>
+      <div className="metric">
+        <strong>{total.skipped}</strong>
+        <span>Пропущено</span>
+      </div>
+    </div>
+  )
   return (
     <>
       <Header title="Сегодня" subtitle={dateLabel(today)}>
@@ -48,37 +56,17 @@ export function TodayPage({
         </button>
       </Header>
       {adding && <OneOffDose tracker={tracker} settings={settings} today={today} editable={editable} close={() => setAdding(false)} />}
-      <div className="metrics">
-        <div className="metric green">
-          <strong>
-            {total.taken}/{total.planned}
-          </strong>
-          <span>Подтверждено</span>
-        </div>
-        <div className="metric red">
-          <strong>{total.overdue}</strong>
-          <span>Просрочено</span>
-        </div>
-        <div className="metric amber">
-          <strong>{total.waiting}</strong>
-          <span>Ожидает</span>
-        </div>
-        <div className="metric">
-          <strong>{total.skipped}</strong>
-          <span>Пропущено</span>
-        </div>
-      </div>
-      <h2 className="section-label">Приёмы · по времени</h2>
       {!ready ? (
         <p role="status">Загрузка расписания…</p>
       ) : (
-        <div ref={chronology}>
+        <>
           <DoseList
             doses={active}
             now={now}
             tracker={tracker}
             editable={editable}
             canRead
+            todaySummary={summary}
             empty="На этот логический день приёмов нет."
           />
           {!active.length && (
@@ -88,7 +76,7 @@ export function TodayPage({
               </a>
             </div>
           )}
-        </div>
+        </>
       )}
     </>
   )
